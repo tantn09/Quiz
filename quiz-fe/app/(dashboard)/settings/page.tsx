@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { IconButton } from "@/components/ui/icon-button";
+import { Pencil, KeyRound } from "lucide-react";
 import { useErrorToast } from "@/components/ui/toast";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -114,7 +116,7 @@ export default function SettingsPage() {
       <section className="min-w-0 rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">{t("Thông tin tài khoản")}</h2>
-          <Button type="button" size="sm" variant="outline" onClick={() => setDialog("profile")}>{t("Sửa hồ sơ")}</Button>
+          <IconButton icon={Pencil} label={t("Sửa hồ sơ")} title={t("Sửa hồ sơ")} type="button" onClick={() => setDialog("profile")} />
         </div>
         <dl className="mt-3 divide-y divide-line">
           {([
@@ -129,7 +131,7 @@ export default function SettingsPage() {
           </div>)}
         </dl>
         <div className="mt-1 border-t border-line pt-3">
-          <Button type="button" size="sm" variant="outline" onClick={() => setDialog("password")}>{t("Đổi mật khẩu")}</Button>
+          <IconButton icon={KeyRound} label={t("Đổi mật khẩu")} title={t("Đổi mật khẩu")} type="button" onClick={() => setDialog("password")} />
         </div>
         {profileSaved && <p role="status" className="mt-3 text-sm text-success">{t("Đã cập nhật thông tin tài khoản.")}</p>}
       </section>

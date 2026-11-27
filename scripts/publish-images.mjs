@@ -33,10 +33,16 @@ if (!["all", "api", "web"].includes(options.service)) {
   throw new Error("--service must be all, api, or web.");
 }
 
-const compose = readFileSync(composePath, "utf8");
+let compose;
+try {
+  compose = readFileSync(composePath, "utf8");
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 let updatedCompose = compose;
 const services = options.service === "all" ? ["api", "web"] : [options.service];
 for (const service of services) {
+  if (updatedCompose === undefined) break;
   const pattern = new RegExp(`^([ \\t]*image:[ \\t]*)[^\\s]+/quiz-${service}:[^\\s]+$`, "m");
   if (!pattern.test(updatedCompose)) throw new Error(`Cannot find quiz-${service} image in release/compose.yaml`);
   updatedCompose = updatedCompose.replace(pattern, `$1${options.namespace}/quiz-${service}:latest`);
@@ -65,7 +71,9 @@ for (const service of services) {
 if (options.dryRun) {
   console.log("\nDry run: no image was pushed and release/compose.yaml was not changed.");
 } else {
-  writeFileSync(composePath, updatedCompose, "utf8");
+  if (updatedCompose !== undefined && updatedCompose !== compose) {
+    writeFileSync(composePath, updatedCompose, "utf8");
+  }
   console.log(`\nPublished ${services.join(" and ")} as version ${options.tag} and latest.`);
   console.log("The target machine needs release/compose.yaml with :latest only once. Keep its existing .env, then run:");
   console.log(`docker compose -f compose.yaml pull ${services.join(" ")}`);

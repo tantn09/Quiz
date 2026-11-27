@@ -4,6 +4,7 @@
   color-scheme: light;
   --background: #f5f6ff;
   --surface: #ffffffed;
+  --surface-solid: #ffffff;
   --surface-subtle: #f5f4ff;
   --surface-accent: #ecebff;
   --foreground: #20223d;
@@ -32,6 +33,7 @@ html[data-theme="dark"] {
   color-scheme: dark;
   --background: #101326;
   --surface: #1d2239f2;
+  --surface-solid: #1d2239;
   --surface-subtle: #262b46;
   --surface-accent: #30365c;
   --foreground: #f0f1ff;
@@ -87,7 +89,9 @@ body {
   font-family: var(--font-be-vietnam-pro), Arial, Helvetica, sans-serif;
 }
 html[data-theme="dark"] body { background: radial-gradient(ellipse 55rem 44rem at 90% -8%, #39326888, transparent 70%), radial-gradient(ellipse 42rem 36rem at -10% 45%, #17375877, transparent 72%), var(--background); }
-button, input, textarea, select { font: inherit; }
+@layer base {
+  button, input, textarea, select { font: inherit; }
+}
 input:not([type="radio"]):not([type="checkbox"]), textarea, select { background: var(--surface); color: var(--foreground); }
 input[type="date"], input[type="time"], input[type="datetime-local"] {
   min-height: 2.75rem;
@@ -223,6 +227,7 @@ main[id="page-content"] > div > :is(section, article, form, div).bg-surface,
 main[id="page-content"] :is(section, article, form, div).bg-surface.rounded-2xl,
 main.ds-gradient-soft > :is(form, div).bg-surface,
 [role="dialog"].bg-surface { background: var(--glass); border-color: var(--glass-line); box-shadow: 0 18px 45px -28px var(--shadow-color), inset 0 1px #ffffff35; backdrop-filter: blur(16px); }
+.ds-dialog-solid { --surface: var(--surface-solid); background: var(--surface-solid); }
 main[id="page-content"] { position: relative; }
 main[id="page-content"] > div { position: relative; }
 main[id="page-content"] > div > :is(section, form).rounded-2xl { box-shadow: 0 18px 45px -32px var(--shadow-color); }

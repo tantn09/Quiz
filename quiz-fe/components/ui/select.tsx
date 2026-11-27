@@ -7,16 +7,18 @@ import { cn } from "@/lib/utils";
 const EMPTY = "__quiz_select_empty__";
 export type SelectOption = { value: string; label: string };
 
-export function Select({ value, onValueChange, options, ariaLabel, className, disabled }: {
+export function Select({ value, onValueChange, options, ariaLabel, className, disabled, required, invalid }: {
   value: string;
   onValueChange: (value: string) => void;
   options: SelectOption[];
   ariaLabel: string;
   className?: string;
   disabled?: boolean;
+  required?: boolean;
+  invalid?: boolean;
 }) {
   return <SelectPrimitive.Root value={value === "" ? EMPTY : value} onValueChange={(next) => onValueChange(next === EMPTY ? "" : next)} disabled={disabled}>
-    <SelectPrimitive.Trigger aria-label={ariaLabel} className={cn("quiz-select-trigger flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2 text-left text-sm text-content shadow-sm transition-colors hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50", className)}>
+    <SelectPrimitive.Trigger aria-label={ariaLabel} aria-required={required} aria-invalid={invalid} className={cn("quiz-select-trigger flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2 text-left text-sm text-content shadow-sm transition-colors hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50", className)}>
       <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]"><SelectPrimitive.Value /></span>
       <SelectPrimitive.Icon className="flex shrink-0 items-center text-content-muted"><ChevronDown size={18} strokeWidth={2} aria-hidden="true" /></SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>

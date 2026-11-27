@@ -110,8 +110,8 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       if (!studentClass) return { kind: "invalid" as const };
       const nameKey = identityKey(body.data.name);
       const classKey = identityKey(studentClass);
-      const [member] = quiz.assignedClass ? await tx.select({ id: students.id, name: students.name, nameKey: students.nameKey })
-        .from(students).where(and(eq(students.teacherId, quiz.teacherId), eq(students.classKey, classKey), eq(students.deleted, false)))
+      const [member] = quiz.classId ? await tx.select({ id: students.id, name: students.name, nameKey: students.nameKey })
+        .from(students).where(and(eq(students.teacherId, quiz.teacherId), eq(students.classId, quiz.classId), eq(students.deleted, false)))
         .orderBy(sql`(${students.nameKey} = ${nameKey}) desc`).limit(1) : [];
       if (member && member.nameKey !== nameKey) return { kind: "not_listed" as const };
       const student = member;

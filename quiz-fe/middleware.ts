@@ -12,10 +12,12 @@ export async function middleware(request: NextRequest) {
     const pathname = request.nextUrl.pathname;
     const quizPath = user.role === "admin" ? "/admin/quiz" : "/teacher/quiz";
     const legacyQuizPath = "/teacher/quizzes";
-    const sharedPage = pathname.match(/^\/(admin|teacher)\/(students|results)$/);
+    const sharedPage = pathname.match(/^\/(admin|teacher)\/(classes|students|results)$/);
     let destination: string | undefined;
 
-    if (sharedPage && sharedPage[1] !== user.role) {
+    if (sharedPage?.[2] === "students") {
+      destination = `/${user.role}/classes`;
+    } else if (sharedPage && sharedPage[1] !== user.role) {
       destination = `/${user.role}/${sharedPage[2]}`;
     } else if (pathname === "/teacher" && user.role === "admin") {
       destination = "/admin";

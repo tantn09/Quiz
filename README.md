@@ -81,6 +81,6 @@ Lưu bản sao lưu ngoài VPS và kiểm tra quy trình khôi phục định k�
 
 Xem [hướng dẫn Hyper-V, Ubuntu và Cloudflare Tunnel](docs/windows-hyperv-cloudflare.md) để cài đặt, kiểm tra sau reboot, cập nhật, sao lưu và khôi phục.
 
-Để gửi bộ cài cho một máy Windows khác, dùng thư mục [release](release/README.md).
-
 Để build và đẩy image lên Docker Hub cho bản cập nhật, chạy `pnpm release:publish` (cả hai), `pnpm release:publish:api` (chỉ API), hoặc `pnpm release:publish:web` (chỉ web) từ thư mục gốc repo.
+
+Nếu có bộ cài riêng với `release/compose.yaml`, lệnh cập nhật image tương ứng trong file đó sau khi push thành công. Có thể dùng `--dry-run` để xem trước lệnh Docker.

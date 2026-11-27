@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireTeacherAccess } from "../auth.js";
 import { db } from "../db/index.js";
 import { promptDocumentSchema, promptImageIds } from "../prompt-document.js";
-import { questions, quizzes, submissions, quizAssets, subjects, gradeLevels, quizVariants } from "../db/schema.js";
+import { classes, questions, quizzes, submissions, quizAssets, subjects, gradeLevels, quizVariants } from "../db/schema.js";
 
 const questionInput = z.object({
   type: z.enum(["choice", "essay"]),
@@ -64,7 +64,7 @@ export async function quizRoutes(app: FastifyInstance): Promise<void> {
       const rows = await db.select({
         id: quizzes.id, title: quizzes.title, description: quizzes.description, status: quizzes.status,
         durationMinutes: quizzes.durationMinutes, linkToken: quizzes.linkToken, linkExpiresAt: quizzes.linkExpiresAt,
-        subject: quizzes.subject, gradeLevel: quizzes.gradeLevel, assignedClass: quizzes.assignedClass,
+        subject: quizzes.subject, gradeLevel: quizzes.gradeLevel, assignedClass: quizzes.assignedClass, classId: quizzes.classId, teacherId: quizzes.teacherId,
       }).from(quizzes).where(and(...filters)).orderBy(desc(quizzes.createdAt));
       return { quizzes: rows };
     }
@@ -73,20 +73,23 @@ export async function quizRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post("/teacher/quizzes", { preHandler: [requireTeacherAccess] }, async (request, reply) => {
-    const parsed = quizInput.extend({ assignedClass: z.string().trim().min(1).max(80) }).safeParse(request.body);
+    const parsed = quizInput.extend({ classId: z.string().uuid() }).safeParse(request.body);
     if (!parsed.success) return reply.code(400).send(validationError(parsed.error));
     const labels = await resolveLabels(parsed.data);
     if (!labels) return reply.code(400).send({ error: "invalid_catalog_selection" });
     if (!(await hasAssets(parsed.data.promptDocument))) return reply.code(400).send({ error: "invalid_assets" });
+    const teacherId = request.authUser!.id;
+    const [classroom] = await db.select().from(classes).where(and(eq(classes.id, parsed.data.classId), eq(classes.teacherId, teacherId)));
+    if (!classroom) return reply.code(404).send({ error: "class_not_found" });
     const linkToken = randomBytes(24).toString("base64url");
     const [created] = await db.transaction(async (tx) => {
       const [quiz] = await tx.insert(quizzes).values({
-        teacherId: request.authUser!.id,
+        teacherId,
         title: parsed.data.title,
         description: parsed.data.description,
         promptDocument: parsed.data.promptDocument,
         durationMinutes: parsed.data.durationMinutes,
-        assignedClass: parsed.data.assignedClass,
+        assignedClass: classroom.name, classId: classroom.id,
         ...labels,
         linkExpiresAt: parsed.data.linkExpiresAt ? new Date(parsed.data.linkExpiresAt) : null,
         linkToken,
@@ -140,15 +143,17 @@ export async function quizRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/teacher/quizzes/:id/clone", { preHandler: [requireTeacherAccess] }, async (request, reply) => {
     const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
-    const body = z.object({ assignedClass: z.string().trim().min(1).max(80) }).safeParse(request.body);
+    const body = z.object({ classId: z.string().uuid() }).safeParse(request.body);
     if (!params.success) return reply.code(400).send(validationError(params.error, "params"));
     if (!body.success) return reply.code(400).send(validationError(body.error));
     const cloned = await db.transaction(async (tx) => {
       const [source] = await tx.select().from(quizzes).where(and(eq(quizzes.id, params.data.id), ne(quizzes.status, "deleted"), request.authUser!.role === "admin" ? undefined : eq(quizzes.teacherId, request.authUser!.id))).limit(1);
       if (!source) return null;
+      const [classroom] = await tx.select().from(classes).where(and(eq(classes.id, body.data.classId), eq(classes.teacherId, source.teacherId)));
+      if (!classroom) return "class_not_found" as const;
       const sourceQuestions = await tx.select().from(questions).where(eq(questions.quizId, source.id)).orderBy(questions.position);
       const sourceVariants = await tx.select().from(quizVariants).where(and(eq(quizVariants.quizId, source.id), eq(quizVariants.deleted, false)));
-      const [quiz] = await tx.insert(quizzes).values({ teacherId: source.teacherId, title: source.title, description: source.description, promptDocument: source.promptDocument, status: "inactive", durationMinutes: source.durationMinutes, subject: source.subject, gradeLevel: source.gradeLevel, assignedClass: body.data.assignedClass, linkExpiresAt: source.linkExpiresAt && source.linkExpiresAt > new Date() ? source.linkExpiresAt : null, linkToken: randomBytes(24).toString("base64url") }).returning();
+      const [quiz] = await tx.insert(quizzes).values({ teacherId: source.teacherId, title: source.title, description: source.description, promptDocument: source.promptDocument, status: "inactive", durationMinutes: source.durationMinutes, subject: source.subject, gradeLevel: source.gradeLevel, assignedClass: classroom.name, classId: classroom.id, linkExpiresAt: source.linkExpiresAt && source.linkExpiresAt > new Date() ? source.linkExpiresAt : null, linkToken: randomBytes(24).toString("base64url") }).returning();
       for (const sourceVariant of sourceVariants) {
         const [variant] = await tx.insert(quizVariants).values({ quizId: quiz.id, code: sourceVariant.code, active: sourceVariant.active }).returning();
         const sourceItems = sourceQuestions.filter((item) => item.variantId === sourceVariant.id);
@@ -156,6 +161,7 @@ export async function quizRoutes(app: FastifyInstance): Promise<void> {
       }
       return quiz;
     });
+    if (cloned === "class_not_found") return reply.code(404).send({ error: cloned });
     if (!cloned) return reply.code(404).send({ error: "not_found" });
     return reply.code(201).send({ quiz: cloned, link: `/q/${cloned.linkToken}` });
   });

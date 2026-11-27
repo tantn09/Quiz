@@ -1,5 +1,7 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
+import { Pencil, Trash2 } from "lucide-react";
 import { useErrorToast } from "@/components/ui/toast";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { DashboardContent, DashboardLoading } from "@/components/dashboard-shell";
@@ -129,8 +131,8 @@ export default function CatalogPage() {
               <tbody>{items.map((row) => <tr key={row.id} className="border-b border-line last:border-b-0">
                 <th scope="row" className="py-2 text-left font-medium [overflow-wrap:anywhere]">{row.name}</th>
                 <td className="py-2"><div className="flex gap-2">
-                  <Button type="button" disabled={busy} variant="outline" size="sm" aria-label={t("Sửa") + " " + row.name} onClick={() => open("edit", row)}>{t("Sửa")}</Button>
-                  <Button type="button" disabled={busy} variant="outline" size="sm" aria-label={t("Xóa") + " " + row.name} onClick={() => open("remove", row)}>{t("Xóa")}</Button>
+                  <IconButton icon={Pencil} label={t("Sửa") + " " + row.name} title={t("Sửa")} type="button" disabled={busy} onClick={() => open("edit", row)} />
+                  <IconButton icon={Trash2} label={t("Xóa") + " " + row.name} title={t("Xóa")} danger type="button" disabled={busy} onClick={() => open("remove", row)} />
                 </div></td>
               </tr>)}</tbody>
             </Table>)}

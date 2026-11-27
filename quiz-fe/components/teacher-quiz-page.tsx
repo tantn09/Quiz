@@ -6,6 +6,9 @@ import { Input, Textarea } from "@/components/ui/field";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { DashboardContent, DashboardLoading } from "@/components/dashboard-shell";
+import { IconButton, IconLink } from "@/components/ui/icon-button";
+import { BarChart3, CalendarClock, Copy, Eye, Pencil } from "lucide-react";
+import { ClassPicker } from "@/features/students/class-picker";
 import { Modal } from "@/components/modal";
 import { useTranslation } from "@/lib/i18n";
 import Link from "next/link";
@@ -52,13 +55,18 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
   const [uploading, setUploading] = useState(false);
   const [duration, setDuration] = useState(30);
   const [expiresAt, setExpiresAt] = useState("");
-  const [subject, setSubject] = useState("");
+  const expiryDetails = useRef<HTMLDetailsElement>(null);
+  const [selectedSubject, setSubject] = useState<string | null>(null);
+  const [profile, setProfile] = useState<{ id: string; subject: string | null } | null>(null);
   const [gradeLevel, setGradeLevel] = useState("");
   const [assignedClass, setAssignedClass] = useState("");
+  const [assignedClassId, setAssignedClassId] = useState("");
   const [cloneSource, setCloneSource] = useState<QuizRow | null>(null);
   const [cloneClass, setCloneClass] = useState("");
   const [cloneBusy, setCloneBusy] = useState(false);
   const [subjects, setSubjects] = useState<CatalogItem[]>([]);
+  const defaultSubject = mode === "create" && !admin ? subjects.find((item) => item.name === profile?.subject)?.name : undefined;
+  const subject = selectedSubject ?? defaultSubject ?? "";
   const [gradeLevels, setGradeLevels] = useState<CatalogItem[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -84,17 +92,30 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
   const [contentVariantId, setContentVariantId] = useState("");
   const [detailError, setDetailError] = useState(false);
   const { draftKey, draftCandidate, draftReady, draftStatus, setDraftCandidate, setDraftStatus, discardDraft } = useQuizDraft({
-    mode, quizId: params.id, formOpen, title, description, promptDocument, duration, expiresAt, subject, gradeLevel, questions,
+    mode, quizId: params.id, formOpen, draftOwner: profile?.id, assignedClassId, title, description, promptDocument, duration, expiresAt, subject, gradeLevel, questions,
   });
   function restoreDraft() {
     if (!draftCandidate) return;
     setPromptOpen(Boolean(draftCandidate.promptDocument.content?.length));
-    setTitle(draftCandidate.title); setDescription(draftCandidate.description); setPromptDocument(draftCandidate.promptDocument); setDuration(draftCandidate.duration); setExpiresAt(draftCandidate.expiresAt); setSubject(draftCandidate.subject); setGradeLevel(draftCandidate.gradeLevel); setQuestions(draftCandidate.questions);
+    setTitle(draftCandidate.title); setDescription(draftCandidate.description); setPromptDocument(draftCandidate.promptDocument); setDuration(draftCandidate.duration); setExpiresAt(draftCandidate.expiresAt); setSubject(draftCandidate.subject); setAssignedClassId(draftCandidate.assignedClassId ?? ""); setGradeLevel(draftCandidate.gradeLevel); setQuestions(draftCandidate.questions);
     setDraftCandidate(null); setDraftStatus("Đã khôi phục bản nháp");
   }
   const t = useTranslation();
   const showError = useErrorToast();
   useEffect(() => { void apiFetch("/api/teacher/catalogs", { cache: "no-store" }).then(async (response) => { const data = await response.json(); setSubjects(data.subjects); setGradeLevels(data.gradeLevels); }).catch((error) => reportApiError(error, "Không tải được danh mục.", t, showError)).finally(() => setCatalogLoading(false)); }, [showError, t]);
+  useEffect(() => {
+    if (mode !== "create" && mode !== "edit") return;
+    const controller = new AbortController();
+    void apiFetch("/api/auth/me", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const { user } = await response.json();
+        if (!controller.signal.aborted) setProfile(user);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) reportApiError(error, "Không tải được thông tin tài khoản để lưu bản nháp.", t, showError);
+      });
+    return () => controller.abort();
+  }, [mode, showError, t]);
 
   const load = useCallback(async () => {
     listRequest.current?.abort();
@@ -169,7 +190,7 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
     try {
       const { draft } = await previewQuizImport(file);
       if (mode === "list") { sessionStorage.setItem("quiz-import-draft", JSON.stringify(draft)); router.push(quizPath + "/new"); setImportOpen(false); return; }
-      setSubject(""); setGradeLevel("");
+      setSubject(null); setGradeLevel("");
       setTitle(draft.title); setDescription(draft.description); setPromptDocument(draft.promptDocument ?? emptyPrompt); setPromptOpen(Boolean(draft.promptDocument?.content?.length)); setDuration(draft.durationMinutes);
       setExpiresAt(draft.linkExpiresAt ? new Date(new Date(draft.linkExpiresAt).getTime() - new Date(draft.linkExpiresAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
       setQuestions(draft.questions.map((question) => ({ id: crypto.randomUUID(), type: question.type, prompt: question.prompt, points: question.points, options: question.options.length ? question.options : ["", ""], correctOption: question.correctOption ?? -1 })));
@@ -184,13 +205,24 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing && !assignedClass.trim()) {
-      setFormError(t("Vui lòng nhập lớp được giao."));
+    if (!editing && !assignedClassId) {
+      setFormError(t("Vui lòng chọn lớp được giao."));
       setFormErrorTarget("quiz-classes");
       return;
     }
-    if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) { setFormError(t("Định dạng ngày giờ chưa hợp lệ.")); setFormErrorTarget("quiz-info"); document.getElementById("quiz-info")?.scrollIntoView({ behavior: "smooth" }); return; }
-    if (mode === "create" && expiresAt && new Date(expiresAt) <= new Date()) { setFormError(t("Hạn link phải ở tương lai.")); setFormErrorTarget("quiz-info"); document.getElementById("quiz-info")?.scrollIntoView({ behavior: "smooth" }); return; }
+    if (expiresAt) {
+      const expiry = Date.parse(expiresAt);
+      const invalidDate = Number.isNaN(expiry);
+      if (invalidDate || (mode === "create" && expiry <= Date.now())) {
+        setFormError(t(invalidDate ? "Định dạng ngày giờ chưa hợp lệ." : "Hạn link phải ở tương lai."));
+        setFormErrorTarget("quiz-link-expiry");
+        if (expiryDetails.current) {
+          expiryDetails.current.open = true;
+          expiryDetails.current.scrollIntoView({ behavior: "smooth" });
+        }
+        return;
+      }
+    }
     if (!subject || !gradeLevel) { setFormError(t("Chọn môn học và khối lớp.")); setFormErrorTarget("quiz-classes"); document.getElementById("quiz-classes")?.scrollIntoView({ behavior: "smooth" }); return; }
     const invalidPrompt = questions.findIndex(({ prompt, points }) => !prompt.trim() || !Number.isInteger(points * 4) || points < 0 || points > 1000);
     if (invalidPrompt !== -1) {
@@ -219,7 +251,7 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
       title, description, promptDocument, durationMinutes: duration,
       subjectId: subjects.find((item) => item.name === subject)?.id ?? null,
       gradeLevelId: gradeLevels.find((item) => item.name === gradeLevel)?.id ?? null,
-      subject, gradeLevel, assignedClass: assignedClass.trim() || null,
+      subject, gradeLevel, classId: assignedClassId || null,
       linkExpiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
       questions: questions.map((question) => ({
         type: question.type, prompt: question.prompt,
@@ -248,8 +280,8 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
     await load();
   }
 
-  function clearForm() { setPromptMounted(false); setPromptVersion((version) => version + 1); setEditing(null); setTitle(""); setDescription(""); setPromptDocument(emptyPrompt); setPromptOpen(false); setDuration(30); setExpiresAt(""); setSubject(""); setGradeLevel(""); setAssignedClass(""); setQuestions([emptyQuestion()]); setCollapsedQuestionIds(new Set()); setQuestionError(null); }
-  function closeForm() { if (busy || importBusy) return; if (draftKey && draftReady && !draftCandidate) { try { localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), title, description, promptDocument, duration, expiresAt, subject, gradeLevel, questions } satisfies SavedDraft)); } catch { setDraftStatus("Không lưu được bản nháp trên trình duyệt."); } } if (mode !== "list") { router.push(editing ? `${quizPath}/${editing}` : quizPath); return; } setFormOpen(false); setFormError(""); setImportErrors([]); clearForm(); }
+  function clearForm() { setPromptMounted(false); setPromptVersion((version) => version + 1); setEditing(null); setTitle(""); setDescription(""); setPromptDocument(emptyPrompt); setPromptOpen(false); setDuration(30); setExpiresAt(""); setSubject(null); setGradeLevel(""); setAssignedClass(""); setAssignedClassId(""); setQuestions([emptyQuestion()]); setCollapsedQuestionIds(new Set()); setQuestionError(null); }
+  function closeForm() { if (busy || importBusy) return; if (draftKey && draftReady && !draftCandidate) { try { localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), title, description, promptDocument, duration, expiresAt, subject, gradeLevel, assignedClassId, questions } satisfies SavedDraft)); } catch { setDraftStatus("Không lưu được bản nháp trên trình duyệt."); } } if (mode !== "list") { router.push(editing ? `${quizPath}/${editing}` : quizPath); return; } setFormOpen(false); setFormError(""); setImportErrors([]); clearForm(); }
   function newQuiz() { router.push(quizPath + "/new"); }
 
   async function edit(quiz: QuizRow, result?: QuizDetail) {
@@ -342,7 +374,7 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
     event.preventDefault();
     if (!cloneSource || !cloneClass.trim()) return;
     setCloneBusy(true);
-    try { await apiFetch(`/api/teacher/quizzes/${cloneSource.id}/clone`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assignedClass: cloneClass.trim() }) });
+    try { await apiFetch(`/api/teacher/quizzes/${cloneSource.id}/clone`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId: cloneClass }) });
       setCloneSource(null); setCloneClass(""); setNotice("Đã clone bài kiểm tra. Bản mới đang đóng; mở thủ công khi sẵn sàng."); await load();
     } catch (error) { reportApiError(error, "Không thể clone bài kiểm tra.", t, showError); } finally { setCloneBusy(false); }
   }
@@ -384,7 +416,7 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
     {(detailQuiz || mode === "view") && !detailError && <QuizSurface fullPage={mode !== "list"} title={t("Chi tiết bài kiểm tra")} onClose={() => setDetailQuiz(null)}>
       {!detail && <DashboardLoading />}
       {detail && <div className="space-y-6">
-        <header className="rounded-2xl border border-line bg-surface-subtle p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h2 className="text-2xl font-bold">{detail.quiz.title}</h2><p className="mt-2 text-sm text-content-muted">{detail.quiz.assignedClass ? `Lớp ${detail.quiz.assignedClass} · ` : ""}{detail.quiz.subject ? `${detail.quiz.subject} · ` : ""}{detail.quiz.durationMinutes} phút</p><p className="mt-2 text-sm font-semibold">{detail.quiz.status === "active" ? detail.quiz.linkExpiresAt && new Date(detail.quiz.linkExpiresAt) <= new Date() ? "Link đã hết hạn" : "Đang mở" : "Đã đóng"} · {detail.quiz.linkExpiresAt ? `Hạn link ${formatTimeFirst(detail.quiz.linkExpiresAt)}` : "Link không có hạn"}</p></div><div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button asChild variant="outline"><Link href={`${quizPath}/${detail.quiz.id}/preview${contentVariantId ? `?variant=${encodeURIComponent(contentVariantId)}` : ""}`}>{t("Làm thử như học sinh")}</Link></Button>{detail.quiz.status === "active" && (!detail.quiz.linkExpiresAt || new Date(detail.quiz.linkExpiresAt) > new Date()) ? <Button type="button" onClick={() => void copyLink(detail.quiz)}>Sao chép link</Button> : <Button type="button" onClick={() => openLinkExpiry(detail.quiz)}>{detail.quiz.status === "inactive" ? "Mở lại bài kiểm tra" : "Gia hạn link"}</Button>}<Button asChild variant="outline"><Link href={`${resultsPath}?quizId=${detail.quiz.id}${detail.quiz.assignedClass ? `&className=${encodeURIComponent(detail.quiz.assignedClass)}` : ""}`}>Xem kết quả</Link></Button><Button type="button" variant="outline" onClick={() => { setDetailQuiz(null); void edit(detail.quiz); }}>Sửa bài kiểm tra</Button><QuizActions quiz={detail.quiz} t={t} copyLink={copyLink} edit={edit} openLinkExpiry={openLinkExpiry} extendAttempts={extendAttempts} stop={stop} deleteQuiz={deleteQuiz} cloneQuiz={(quiz) => { setCloneSource(quiz); setCloneClass(""); }} /></div></div></header>
+        <header className="rounded-2xl border border-line bg-surface-subtle p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h2 className="text-2xl font-bold">{detail.quiz.title}</h2><p className="mt-2 text-sm text-content-muted">{detail.quiz.assignedClass ? `Lớp ${detail.quiz.assignedClass} · ` : ""}{detail.quiz.subject ? `${detail.quiz.subject} · ` : ""}{detail.quiz.durationMinutes} phút</p><p className="mt-2 text-sm font-semibold">{detail.quiz.status === "active" ? detail.quiz.linkExpiresAt && new Date(detail.quiz.linkExpiresAt) <= new Date() ? "Link đã hết hạn" : "Đang mở" : "Đã đóng"} · {detail.quiz.linkExpiresAt ? `Hạn link ${formatTimeFirst(detail.quiz.linkExpiresAt)}` : "Link không có hạn"}</p></div><div className="flex w-full flex-wrap gap-2 sm:w-auto"><IconLink icon={Eye} label={t("Làm thử như học sinh")} href={`${quizPath}/${detail.quiz.id}/preview${contentVariantId ? `?variant=${encodeURIComponent(contentVariantId)}` : ""}`} />{detail.quiz.status === "active" && (!detail.quiz.linkExpiresAt || new Date(detail.quiz.linkExpiresAt) > new Date()) ? <IconButton icon={Copy} label={t("Sao chép link")} onClick={() => void copyLink(detail.quiz)} /> : <IconButton icon={CalendarClock} label={t(detail.quiz.status === "inactive" ? "Mở lại bài kiểm tra" : "Gia hạn link")} onClick={() => openLinkExpiry(detail.quiz)} />}<IconLink icon={BarChart3} label={t("Xem kết quả")} href={`${resultsPath}?quizId=${detail.quiz.id}${detail.quiz.assignedClass ? `&className=${encodeURIComponent(detail.quiz.assignedClass)}` : ""}`} /><IconButton icon={Pencil} label={t("Sửa bài kiểm tra")} onClick={() => { setDetailQuiz(null); void edit(detail.quiz); }} /><QuizActions quiz={detail.quiz} t={t} copyLink={copyLink} edit={edit} openLinkExpiry={openLinkExpiry} extendAttempts={extendAttempts} stop={stop} deleteQuiz={deleteQuiz} cloneQuiz={(quiz) => { setCloneSource(quiz); setCloneClass(""); }} /></div></div></header>
         <div role="tablist" aria-label="Nội dung chi tiết bài kiểm tra" className="flex gap-2 overflow-x-auto border-b border-line pb-3"><button type="button" role="tab" aria-selected={detailTab === "overview"} onClick={() => setDetailTab("overview")} className={`min-h-11 shrink-0 rounded-xl px-4 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-focus ${detailTab === "overview" ? "bg-brand text-brand-foreground" : "border border-line"}`}>Tổng quan</button><button type="button" role="tab" aria-selected={detailTab === "content"} onClick={() => void showContent()} className={`min-h-11 shrink-0 rounded-xl px-4 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-focus ${detailTab === "content" ? "bg-brand text-brand-foreground" : "border border-line"}`}>Nội dung</button><button type="button" role="tab" aria-selected={detailTab === "variants"} onClick={() => setDetailTab("variants")} className={`min-h-11 shrink-0 rounded-xl px-4 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-focus ${detailTab === "variants" ? "bg-brand text-brand-foreground" : "border border-line"}`}>Mã đề</button></div>
         <QuizDetailPanels detail={detail} detailTab={detailTab} contentVariant={contentVariant} contentQuestions={contentQuestions} selectVariant={setContentVariantId} />
       </div>}
@@ -413,15 +445,20 @@ export default function TeacherPage({ mode = "list", admin }: { admin: boolean; 
         <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4"><Button type="button" variant="outline" disabled={linkBusy} onClick={() => setLinkQuiz(null)}>{t("Hủy")}</Button><Button type="submit" disabled={linkBusy}>{linkBusy ? t("Đang lưu…") : linkQuiz.status === "inactive" ? t("Mở lại bài kiểm tra") : t("Lưu hạn mới")}</Button></div>
       </form>
     </Modal>}
-    {cloneSource && <Modal title="Nhân bản bài kiểm tra cho lớp khác" onClose={() => setCloneSource(null)}><form onSubmit={cloneQuiz} className="space-y-4"><p>{cloneSource.title}</p><label className="block text-sm font-medium">Lớp đích<Input required maxLength={80} value={cloneClass} onChange={(event) => setCloneClass(event.target.value)} className="mt-2 w-full rounded-xl border border-line px-4 py-3" /></label><p className="text-sm text-content-muted">Bản sao có link riêng và đang đóng. Mở bài kiểm tra sau khi kiểm tra nội dung.</p><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCloneSource(null)}>Hủy</Button><Button type="submit" disabled={cloneBusy}>Nhân bản bài kiểm tra</Button></div></form></Modal>}
+    {cloneSource && <Modal title="Nhân bản bài kiểm tra cho lớp khác" onClose={() => setCloneSource(null)}><form onSubmit={cloneQuiz} className="space-y-4"><p>{cloneSource.title}</p><ClassPicker value={cloneClass} onChange={setCloneClass} teacherId={admin ? cloneSource.teacherId : undefined} label={t("Lớp đích")} /><p className="text-sm text-content-muted">Bản sao có link riêng và đang đóng. Mở bài kiểm tra sau khi kiểm tra nội dung.</p><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCloneSource(null)}>Hủy</Button><Button type="submit" disabled={cloneBusy || !cloneClass}>Nhân bản bài kiểm tra</Button></div></form></Modal>}
     {draftCandidate && <Modal title="Bản nháp bài kiểm tra" onClose={discardDraft}><p>Bạn có bản nháp lưu lúc {new Date(draftCandidate.savedAt).toLocaleString("vi-VN")}. Khôi phục để tiếp tục làm?</p><div className="mt-5 flex justify-end gap-2"><Button type="button" variant="outline" onClick={discardDraft}>Bỏ bản nháp</Button><Button type="button" onClick={restoreDraft}>Khôi phục</Button></div></Modal>}
     {formOpen && <QuizSurface fullPage={mode !== "list"} title={editing ? t("Sửa bài kiểm tra") : t("Tạo bài kiểm tra mới")} onClose={closeForm}><QuizEditorForm onSubmit={save} creating={mode === "create"} questionCount={questions.length}>
       {draftStatus && <p role="status" className="text-sm text-content-muted">{draftStatus}</p>}
       {formError && <p role="alert" className="rounded-xl ds-error p-3 text-sm">{formError}{formErrorTarget && <a href={`#${formErrorTarget}`} className="ml-2 font-semibold underline">{t("Đến phần cần sửa")}</a>}</p>}
 
       <h3 id="quiz-info" className="scroll-mt-6 flex items-center gap-3 border-b border-line pb-3 text-lg font-bold">{t("Thông tin bài kiểm tra")}</h3>
-      <div className="mt-5 grid gap-4 @min-[36rem]:grid-cols-2"><label className="text-sm font-medium">{t("Tên bài kiểm tra")}<Input required value={title} onChange={(event) => setTitle(event.target.value)} className="mt-2" /></label><label className="text-sm font-medium">{t("Thời lượng (phút)")}<Input required type="number" min={1} max={1440} value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="mt-2" /></label>{editing && <label className="text-sm font-medium @min-[36rem]:col-span-2">{t("Mô tả")}<Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} className="mt-2" /></label>}{<div className="@min-[36rem]:col-span-2"><TimeFirstDateTime label={t("Hạn dùng link (để trống nếu không hết hạn)")} value={expiresAt} onChange={(value) => { setExpiresAt(value); if (formErrorTarget === "quiz-info") { setFormError(""); setFormErrorTarget(""); } }} invalid={formErrorTarget === "quiz-info"} t={t} /></div>}</div>
-      <section id="quiz-classes" className="scroll-mt-6">{!editing && <label className="mb-4 block text-sm font-medium">{t("Lớp được giao")} *<Input required maxLength={80} value={assignedClass} onChange={(event) => setAssignedClass(event.target.value)} placeholder={t("Ví dụ: 9/7")} className="mt-2" /></label>}{editing && assignedClass && <p className="mb-4 text-sm">Lớp được giao: <strong>{assignedClass}</strong></p>}<div className="grid gap-4 @min-[36rem]:grid-cols-2">{([["Môn học", subject, setSubject, subjects], ["Khối lớp", gradeLevel, setGradeLevel, gradeLevels]] as const).map(([label, value, setter, items]) => <div key={label} className="text-sm font-medium"><span className="mb-2 block">{t(label)}</span><Select value={value} onValueChange={setter} ariaLabel={t(label)} options={[{ value: "", label: `${t("Chọn")} ${t(label)}` }, ...(value && !items.some((item) => item.name === value) ? [{ value, label: `${value} (${t("Đã xóa")})` }] : []), ...items.map((item) => ({ value: item.name, label: item.name }))]} /></div>)}</div></section>
+      <div className="mt-5 grid gap-4 @min-[36rem]:grid-cols-2"><label className="text-sm font-medium">{t("Tên bài kiểm tra")}<Input required value={title} onChange={(event) => setTitle(event.target.value)} className="mt-2" /></label><label className="text-sm font-medium">{t("Thời lượng (phút)")}<Input required type="number" min={1} max={1440} value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="mt-2" /></label>{editing && <label className="text-sm font-medium @min-[36rem]:col-span-2">{t("Mô tả")}<Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} className="mt-2" /></label>}</div>
+      <section id="quiz-classes" className="scroll-mt-6">{!editing && <div className="mb-4"><ClassPicker createInModal value={assignedClassId} onChange={setAssignedClassId} label={t("Lớp được giao")} invalid={formErrorTarget === "quiz-classes" && !assignedClassId} /></div>}{editing && assignedClass && <p className="mb-4 text-sm">Lớp được giao: <strong>{assignedClass}</strong></p>}<div className="grid gap-4 @min-[36rem]:grid-cols-2">{([["Môn học", subject, setSubject, subjects], ["Khối lớp", gradeLevel, setGradeLevel, gradeLevels]] as const).map(([label, value, setter, items]) => <div key={label} className="text-sm font-medium"><span className="mb-2 block">{t(label)} <span aria-hidden="true">*</span></span><Select required invalid={formErrorTarget === "quiz-classes" && !value} value={value} onValueChange={setter} ariaLabel={t(label)} options={[{ value: "", label: `${t("Chọn")} ${t(label)}` }, ...(value && !items.some((item) => item.name === value) ? [{ value, label: `${value} (${t("Đã xóa")})` }] : []), ...items.map((item) => ({ value: item.name, label: item.name }))]} /></div>)}</div>
+        <details id="quiz-link-expiry" ref={expiryDetails} className="group mt-3 scroll-mt-6 rounded-xl border border-line bg-surface-subtle px-4">
+          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">{t("Hạn dùng link (tùy chọn)")}</summary>
+          <div className="pb-4"><TimeFirstDateTime label={t("Hạn dùng link (để trống nếu không hết hạn)")} value={expiresAt} onChange={(value) => { setExpiresAt(value); if (formErrorTarget === "quiz-link-expiry") { setFormError(""); setFormErrorTarget(""); } }} invalid={formErrorTarget === "quiz-link-expiry"} t={t} /></div>
+        </details>
+      </section>
       <div id="quiz-questions" className="scroll-mt-6 border-t border-line pt-6"><h3 className="flex items-center gap-3 text-lg font-bold">{t("Câu hỏi")}</h3><p className="mt-1 text-sm text-content-muted">{t("Chọn loại câu hỏi, nhập nội dung và đáp án bên dưới.")}</p></div>
       <DragDropProvider onDragEnd={(event) => { if (event.canceled || !isSortable(event.operation.source)) return; const { initialIndex, index } = event.operation.source; if (initialIndex === index) return; setQuestions((current) => { const next = [...current]; const [moved] = next.splice(initialIndex, 1); next.splice(index, 0, moved); return next; }); setQuestionError(null); setFormError(""); setFormErrorTarget(""); }}><div className="space-y-4">{questions.map((question, index) => <QuestionEditor key={question.id} question={question} index={index} count={questions.length} collapsed={collapsedQuestionIds.has(question.id)} toggle={() => toggleQuestion(question.id)} duplicate={() => duplicateQuestion(index)} error={questionError === index ? questionErrorMessage : undefined} t={t} update={(changes) => updateQuestion(index, changes)} remove={() => { setQuestions((items) => items.filter((_, i) => i !== index)); setQuestionError(null); }} />)}</div></DragDropProvider>
       <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={questions.length >= 200} onClick={() => addQuestion("choice")}>{t("+ Câu trắc nghiệm")}</Button><Button type="button" variant="outline" disabled={questions.length >= 200} onClick={() => addQuestion("essay")}>{t("+ Câu tự luận")}</Button></div>

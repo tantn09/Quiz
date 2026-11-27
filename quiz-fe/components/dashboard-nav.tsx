@@ -84,13 +84,23 @@ export function DashboardNav({ admin }: { admin: boolean }) {
   const itemClass = "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-content-muted transition-colors hover:bg-surface-subtle hover:text-content aria-[current=page]:bg-surface-accent aria-[current=page]:font-semibold aria-[current=page]:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
   const links = [
     { href: admin ? "/admin" : "/teacher", label: t("Tổng quan"), icon: LayoutDashboard },
-    ...(admin ? [{ href: "/admin/teachers", label: t("Giáo viên"), icon: Users }] : []),
-    ...(admin ? [{ href: "/admin/catalogs", label: t("Danh mục"), icon: GraduationCap }] : []),
-      { href: admin ? "/admin/quiz" : "/teacher/quiz", label: t("Bài kiểm tra"), icon: BookOpenCheck },
-      { href: admin ? "/admin/students" : "/teacher/students", label: t("Học sinh"), icon: Users },
-      { href: admin ? "/admin/results" : "/teacher/results", label: t("Kết quả"), icon: BarChart3 },
+    { href: admin ? "/admin/quiz" : "/teacher/quiz", label: t("Bài kiểm tra"), icon: BookOpenCheck },
+    { href: admin ? "/admin/results" : "/teacher/results", label: t("Kết quả"), icon: BarChart3 },
+    { href: admin ? "/admin/classes" : "/teacher/classes", label: t("Lớp học"), icon: Users },
     { href: "/settings", label: t("Cài đặt"), icon: Settings },
   ];
+  const adminLinks = [
+    { href: "/admin/teachers", label: t("Giáo viên"), icon: Users },
+    { href: "/admin/catalogs", label: t("Danh mục"), icon: GraduationCap },
+  ];
+
+  function renderLink({ href, label, icon: Icon }: (typeof links)[number]) {
+    const active = pathname === href || (href !== "/admin" && href !== "/teacher" && pathname.startsWith(`${href}/`));
+    return <Link key={href} href={href} onClick={navigate} aria-current={active ? "page" : undefined} className={itemClass}>
+      <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+      <span>{label}</span>
+    </Link>;
+  }
 
   return <>
     <a inert={open && isMobile} href="#page-content" className="fixed left-3 top-3 z-[60] -translate-y-20 rounded-lg bg-surface px-4 py-3 font-semibold text-brand shadow focus:translate-y-0">{t("Bỏ qua điều hướng")}</a>
@@ -129,14 +139,12 @@ export function DashboardNav({ admin }: { admin: boolean }) {
 
       <p className="mb-2 mt-9 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{t(admin ? "Quản trị" : "Giáo viên")}</p>
       <nav className="flex flex-col gap-1" aria-label={t("Điều hướng chính")}>
-        {links.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href !== "/admin" && href !== "/teacher" && pathname.startsWith(`${href}/`));
-          return <Link key={href} href={href} onClick={navigate} aria-current={active ? "page" : undefined} className={itemClass}>
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span>{label}</span>
-          </Link>;
-        })}
+        {links.map(renderLink)}
       </nav>
+      {admin && <>
+        <p id="dashboard-admin-navigation" className="mb-2 mt-6 px-3 text-xs font-semibold uppercase tracking-wider text-content-muted">{t("Quản trị hệ thống")}</p>
+        <nav className="flex flex-col gap-1" aria-labelledby="dashboard-admin-navigation">{adminLinks.map(renderLink)}</nav>
+      </>}
 
       <div className="mt-auto border-t border-line pt-4">
         <button disabled={busy} onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-content-muted transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60">

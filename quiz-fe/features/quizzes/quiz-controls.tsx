@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Modal } from "@/components/modal";
 import { useLocale } from "@/lib/i18n";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Copy, EllipsisVertical, GripVertical, Trash2 } from "lucide-react";
+import { CalendarClock, CircleStop, CopyPlus, Pencil, Timer, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Copy, EllipsisVertical, GripVertical, Trash2 } from "lucide-react";
 
 export type QuestionDraft = { id: string; type: "choice" | "essay"; prompt: string; options: string[]; correctOption: number; points: number };
-export type QuizRow = { id: string; title: string; description: string; status: string; durationMinutes: number; linkToken: string; linkExpiresAt: string | null; subject: string | null; gradeLevel: string | null; assignedClass: string | null };
+export type QuizRow = { id: string; title: string; description: string; status: string; durationMinutes: number; linkToken: string; linkExpiresAt: string | null; subject: string | null; gradeLevel: string | null; assignedClass: string | null; teacherId?: string; classId?: string | null };
 export type QuizActionsProps = { quiz: QuizRow; t: (value: string) => string; copyLink: (quiz: QuizRow) => Promise<void>; edit: (quiz: QuizRow) => Promise<void>; openLinkExpiry: (quiz: QuizRow) => void; extendAttempts: (quiz: QuizRow) => void; stop: (quiz: QuizRow) => Promise<void>; deleteQuiz: (quiz: QuizRow) => Promise<void>; cloneQuiz: (quiz: QuizRow) => void };
 
 export const localDateTime = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -181,12 +181,12 @@ export function QuizActions({ quiz, t, copyLink, edit, openLinkExpiry, extendAtt
       const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
       items[next]?.focus();
     }} className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void copyLink(quiz))}>{t("Sao chép link")}</button>
-      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => cloneQuiz(quiz))}>Clone cho lớp khác</button>
-      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void edit(quiz))}>{t("Sửa")}</button>
-      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => openLinkExpiry(quiz))}>{quiz.status === "inactive" ? t("Mở lại và gia hạn") : t("Gia hạn link")}</button>
-      {quiz.status === "active" && <><button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void extendAttempts(quiz))}>{t("+ Thời gian làm")}</button><button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void stop(quiz))}>{t("Ngừng")}</button></>}
-      <div className="my-1 border-t border-line" /><button type="button" role="menuitem" className={`${itemClass} text-red-700`} onClick={() => action(() => void deleteQuiz(quiz))}>{t("Xóa bài kiểm tra")}</button>
+      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void copyLink(quiz))}><Copy size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("Sao chép link")}</button>
+      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => cloneQuiz(quiz))}><CopyPlus size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("Nhân bản cho lớp khác")}</button>
+      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void edit(quiz))}><Pencil size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("Sửa")}</button>
+      <button type="button" role="menuitem" className={itemClass} onClick={() => action(() => openLinkExpiry(quiz))}><CalendarClock size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{quiz.status === "inactive" ? t("Mở lại và gia hạn") : t("Gia hạn link")}</button>
+      {quiz.status === "active" && <><button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void extendAttempts(quiz))}><Timer size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("+ Thời gian làm")}</button><button type="button" role="menuitem" className={itemClass} onClick={() => action(() => void stop(quiz))}><CircleStop size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("Ngừng")}</button></>}
+      <div className="my-1 border-t border-line" /><button type="button" role="menuitem" className={`${itemClass} text-error`} onClick={() => action(() => void deleteQuiz(quiz))}><Trash2 size={17} className="mr-2 inline shrink-0" aria-hidden="true" />{t("Xóa bài kiểm tra")}</button>
     </div>}
   </div>;
 }

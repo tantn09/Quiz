@@ -44,6 +44,15 @@ export const workplaces = pgTable("workplaces", {
   nameKey: varchar("name_key", { length: 120 }).notNull().unique(),
 });
 
+export const classes = pgTable("classes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  teacherId: uuid("teacher_id").notNull().references(() => users.id),
+  name: varchar("name", { length: 80 }).notNull(),
+  nameKey: varchar("name_key", { length: 80 }).notNull(),
+  school: varchar("school", { length: 200 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+}, (table) => [uniqueIndex("classes_teacher_name").on(table.teacherId, table.nameKey)]);
+
 export const quizzes = pgTable("quizzes", {
   id: uuid("id").defaultRandom().primaryKey(),
   teacherId: uuid("teacher_id").notNull().references(() => users.id),
@@ -55,6 +64,7 @@ export const quizzes = pgTable("quizzes", {
   subject: varchar("subject", { length: 120 }),
   gradeLevel: varchar("grade_level", { length: 120 }),
   assignedClass: varchar("assigned_class", { length: 80 }),
+  classId: uuid("class_id").references(() => classes.id),
   linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
   linkToken: varchar("link_token", { length: 64 }).notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -85,12 +95,13 @@ export const quizVariants = pgTable("quiz_variants", {
 export const students = pgTable("students", {
   id: uuid("id").defaultRandom().primaryKey(),
   teacherId: uuid("teacher_id").notNull().references(() => users.id),
+  classId: uuid("class_id").notNull().references(() => classes.id),
   name: varchar("name", { length: 160 }).notNull(),
   className: varchar("class_name", { length: 80 }).notNull(),
   nameKey: varchar("name_key", { length: 160 }).notNull(),
   classKey: varchar("class_key", { length: 80 }).notNull(),
   deleted: boolean("deleted").notNull().default(false),
-}, (table) => [uniqueIndex("student_identity").on(table.teacherId, table.classKey, table.nameKey)]);
+}, (table) => [uniqueIndex("student_class_identity").on(table.classId, table.nameKey)]);
 
 export const accessRequests = pgTable("access_requests", {
   id: uuid("id").defaultRandom().primaryKey(),
