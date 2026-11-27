@@ -6,9 +6,16 @@ import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "600", "700", "800", "900"], display: "swap", variable: "--font-be-vietnam-pro" });
 
+const siteName = "Quiz";
+const title = "Quiz – Bài kiểm tra lớp học";
+const description = "Tạo đề trắc nghiệm và tự luận, giao bài bằng liên kết, chấm điểm và xem kết quả học tập.";
+
 export const metadata: Metadata = {
-  title: "Bài kiểm tra lớp học",
-  description: "Tạo bài kiểm tra, giao bài và xem kết quả học tập.",
+  title: { default: title, template: `%s | ${siteName}` },
+  description,
+  applicationName: siteName,
+  openGraph: { type: "website", locale: "vi_VN", siteName, title, description },
+  twitter: { card: "summary", title, description },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

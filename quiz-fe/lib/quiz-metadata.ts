@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 
-export async function quizMetadata(path: string, authenticated = false): Promise<Metadata> {
+export async function quizMetadata(path: string, authenticated = false): Promise<{ title: string }> {
   const fallback = { title: "Bài kiểm tra" };
   try {
     const api = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4100";
