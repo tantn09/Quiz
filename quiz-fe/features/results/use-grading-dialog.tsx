@@ -45,7 +45,14 @@ export function useGradingDialog(load: () => Promise<void>, setNotice: (message:
       if (controller.signal.aborted) return;
       setDetail(data);
       move(data, Math.max(0, ungraded(data)));
-    } catch { showError(t("Không mở được bài nộp.")); }
+    } catch {
+      if (!controller.signal.aborted) showError(t("Không mở được bài nộp."));
+    } finally {
+      if (openRequest.current === controller) {
+        openRequest.current = null;
+        setOpeningId(null);
+      }
+    }
   }
 
   const question = detail?.submission.questionSnapshot[index];
